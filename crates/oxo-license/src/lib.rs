@@ -407,7 +407,6 @@ mod tests {
     #[allow(unused_imports)]
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use ed25519_dalek::{Signer, SigningKey};
-    use rand::rngs::OsRng;
     use std::sync::Mutex;
 
     const TEST_SCHEMA: &str = "test-app-license-v1";
@@ -416,7 +415,7 @@ mod tests {
     static ENV_MUTEX: Mutex<()> = Mutex::new(());
 
     fn make_test_keypair() -> (SigningKey, String) {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = SigningKey::generate(&mut rand::rng());
         let pubkey_b64 = STANDARD.encode(key.verifying_key().as_bytes());
         (key, pubkey_b64)
     }

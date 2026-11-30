@@ -36,7 +36,6 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::Local;
 use clap::{Parser, Subcommand};
 use ed25519_dalek::{Signer, SigningKey, Verifier, VerifyingKey};
-use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -170,7 +169,7 @@ fn main() -> anyhow::Result<()> {
 
     match cli.command {
         Commands::GenerateKeypair { output } => {
-            let signing_key = SigningKey::generate(&mut OsRng);
+            let signing_key = SigningKey::generate(&mut rand::rng());
             let private_b64 = STANDARD.encode(signing_key.as_bytes());
             let public_b64 = STANDARD.encode(signing_key.verifying_key().as_bytes());
 
