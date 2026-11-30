@@ -217,19 +217,15 @@ jobs:
           path: dist/*.tar.gz
 
   # ─── Build macOS binaries ────────────────────────────────────────────────────
+  # Both targets build in ONE job. Two matrix jobs need two macOS runners, and
+  # when GitHub's macOS capacity is exhausted one of them is cancelled after
+  # queueing, which skips the GitHub Release job. One runner builds both targets
+  # sequentially (the arm64 runner cross-builds x86_64 and vice versa).
   build-macos:
-    name: Build macOS (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
+    name: Build macOS (x86_64 + aarch64)
+    runs-on: macos-latest
     needs: [test]
     if: always() && needs.test.result == 'success'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: x86_64-apple-darwin
-            runner: macos-latest
-          - target: aarch64-apple-darwin
-            runner: macos-latest
 
     steps:
       - uses: actions/checkout@v6
@@ -239,7 +235,7 @@ jobs:
       - name: Install Rust (stable)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
 
       - name: Cache cargo
         uses: actions/cache@v5
@@ -248,28 +244,34 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ matrix.target }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-macos-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Build release
-        run: cargo build --release --target ${{ matrix.target }} -p oxo-license-issuer
+        shell: bash
+        run: |
+          set -euxo pipefail
+          for TARGET in x86_64-apple-darwin aarch64-apple-darwin; do
+            cargo build --release --target "${TARGET}" -p oxo-license-issuer
+          done
 
-      - name: Package binary
+      - name: Package binaries
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
         shell: bash
         run: |
           set -euxo pipefail
           BIN_NAME="oxo-license-issuer"
-          TARGET_DIR="target/${{ matrix.target }}/release"
           mkdir -p dist
-          tar -C "${TARGET_DIR}" -czvf \
-            "dist/${BIN_NAME}-${RELEASE_TAG}-${{ matrix.target }}.tar.gz" \
-            "${BIN_NAME}"
+          for TARGET in x86_64-apple-darwin aarch64-apple-darwin; do
+            tar -C "target/${TARGET}/release" -czvf \
+              "dist/${BIN_NAME}-${RELEASE_TAG}-${TARGET}.tar.gz" \
+              "${BIN_NAME}"
+          done
 
-      - name: Upload artifact
+      - name: Upload artifacts
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
         uses: actions/upload-artifact@v7
         with:
-          name: oxo-license-issuer-${{ matrix.target }}
+          name: oxo-license-issuer-macos
           path: dist/*.tar.gz
 
   # ─── Build Windows binaries ──────────────────────────────────────────────────
@@ -474,7 +476,8 @@ jobs:
     if: >-
       always() &&
       needs.test.result == 'success' &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
+      github.event_name != 'workflow_dispatch'
     permissions:
       pages: write
       id-token: write
